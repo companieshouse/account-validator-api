@@ -80,7 +80,8 @@ public class requestStatusFactoryTest {
     @Test
     public void requestStatusPendingTest() {
         when(statusRepository.findById(FILE_ID)).thenReturn(Optional.empty());
-        RequestStatus resultStatus = requestStatusFactory.pending(FILE_ID, FILE_NAME, ValidationStatusApi.SENT_TO_TNDP);
+        RequestStatus resultStatus = requestStatusFactory.pending(FILE_ID, FILE_NAME,
+                ValidationStatusApi.SENT_TO_TNDP, "owner-1");
         assertEquals(FILE_ID, resultStatus.fileId());
         assertEquals(FILE_NAME, resultStatus.fileName());
         assertEquals(ValidationStatusApi.SENT_TO_TNDP, resultStatus.result().getValidationStatus());
@@ -88,6 +89,7 @@ public class requestStatusFactoryTest {
         assertEquals(LocalDateTime.class, resultStatus.createdDateTime().getClass());
         assertEquals(LocalDateTime.class, resultStatus.updatedDateTime().getClass());
         assertEquals(resultStatus.updatedDateTime(), resultStatus.createdDateTime());
+        assertEquals("owner-1", resultStatus.ownerIdentity());
     }
 
     @Test
@@ -120,7 +122,8 @@ public class requestStatusFactoryTest {
     @Test
     public void requestStatusFromResultsOK() {
         when(result.getValidationStatus()).thenReturn(ValidationStatusApi.OK);
-        RequestStatus requestStatus = new RequestStatus(FILE_NAME, FILE_ID, COMPLETE, result, createTime, createTime);
+        RequestStatus requestStatus = new RequestStatus(FILE_NAME, FILE_ID, COMPLETE, result, createTime, createTime,
+                "owner-1");
         when(statusRepository.findById(FILE_ID)).thenReturn(Optional.of(requestStatus));
         RequestStatus resultStatus = requestStatusFactory.fromResults(FILE_ID, result, FILE_NAME);
         assertEquals(FILE_ID, resultStatus.fileId());
@@ -129,6 +132,7 @@ public class requestStatusFactoryTest {
         assertEquals(COMPLETE, resultStatus.status());
         assertEquals(createTime, resultStatus.createdDateTime());
         assertNotEquals(createTime, resultStatus.updatedDateTime());
+        assertEquals("owner-1", resultStatus.ownerIdentity());
     }
 
     @Test

@@ -2,10 +2,12 @@ package uk.gov.companieshouse.account.validator.controller;
 
 import static org.springframework.http.MediaType.APPLICATION_PDF;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.stereotype.Controller;
@@ -35,6 +37,7 @@ import uk.gov.companieshouse.account.validator.service.AccountValidationStrategy
 import uk.gov.companieshouse.account.validator.service.factory.request.status.RequestStatusFactory;
 import uk.gov.companieshouse.account.validator.service.file.transfer.FileTransferStrategy;
 import uk.gov.companieshouse.account.validator.service.maintenance.AccountMaintenanceService;
+import uk.gov.companieshouse.account.validator.security.AuthenticationHelper;
 import uk.gov.companieshouse.api.model.felixvalidator.PackageTypeApi;
 import uk.gov.companieshouse.api.model.felixvalidator.ValidationStatusApi;
 import uk.gov.companieshouse.api.filetransfer.FileDetailsApi;
@@ -58,6 +61,7 @@ public class AccountValidationController {
     private final EnvironmentReader environmentReader;
     private final AccountMaintenanceService accountMaintenanceService;
     private final RequestStatusFactory requestStatusFactory;
+    private final AuthenticationHelper authenticationHelper;
 
 
     @Autowired
@@ -68,7 +72,8 @@ public class AccountValidationController {
                                        RestTemplate restTemplate,
                                        EnvironmentReader environmentReader,
                                        AccountMaintenanceService accountMaintenanceService,
-                                       RequestStatusFactory requestStatusFactory) {
+                                       RequestStatusFactory requestStatusFactory,
+                                       AuthenticationHelper authenticationHelper) {
         this.accountValidationStrategy = accountValidationStrategy;
         this.fileTransferStrategy = fileTransferStrategy;
         this.logger = logger;
@@ -77,6 +82,7 @@ public class AccountValidationController {
         this.environmentReader = environmentReader;
         this.accountMaintenanceService = accountMaintenanceService;
         this.requestStatusFactory = requestStatusFactory;
+        this.authenticationHelper = authenticationHelper;
     }
 
     /**
@@ -89,9 +95,21 @@ public class AccountValidationController {
      */
     @PostMapping
     public ResponseEntity<?> submitForValidation(
-            @Valid @RequestBody ValidationRequest validationRequest) throws XBRLValidationException {
+            @Valid @RequestBody ValidationRequest validationRequest,
+            HttpServletRequest request) throws XBRLValidationException {
 
         var fileId = validationRequest.getId();
+        String identity = authenticationHelper.getAuthorisedIdentity(request);
+        if (identity == null || identity.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        var existingStatus = statusRepository.findById(fileId);
+        if (existingStatus.isPresent()
+                && !identity.equals(existingStatus.get().ownerIdentity())) {
+            return ValidationResponse.fileNotFound();
+        }
+
         PackageTypeApi packageType = validationRequest.getPackageType();
         String companyNumber = validationRequest.getCompanyNumber();
         AccountsDetails fileContent = new AccountsDetails(packageType, companyNumber);
@@ -110,7 +128,8 @@ public class AccountValidationController {
 
         RequestStatus pendingStatus = requestStatusFactory.pending(fileId,
                 fileDetails.getName(),
-                ValidationStatusApi.UPLOADED_TO_FTS);
+                ValidationStatusApi.UPLOADED_TO_FTS,
+                identity);
         statusRepository.save(pendingStatus);
 
         // Asynchronously start validation
@@ -129,9 +148,10 @@ public class AccountValidationController {
      * @return 404 if there is no request for a file with that id, 200 and the status otherwise
      */
     @GetMapping("/check/{fileId}")
-    ResponseEntity<?> getStatus(@PathVariable("fileId") final String fileId) {
+    ResponseEntity<?> getStatus(@PathVariable("fileId") final String fileId, HttpServletRequest request) {
         var requestStatus = statusRepository.findById(fileId);
-        if (requestStatus.isEmpty()) {
+        if (requestStatus.isEmpty()
+                || !isOwner(authenticationHelper.getAuthorisedIdentity(request), requestStatus.get())) {
             return ValidationResponse.requestNotFound();
         }
 
@@ -141,7 +161,12 @@ public class AccountValidationController {
     @PatchMapping("/{fileId}")
     ResponseEntity<Void> saveStatus(
             @PathVariable("fileId") final String fileId,
-            @RequestBody Results results) {
+            @RequestBody Results results,
+            HttpServletRequest request) {
+
+        if (!isElevatedApiKey(request)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
 
         accountValidationStrategy.saveResults(fileId, results);
         return ResponseEntity.ok().build();
@@ -155,7 +180,13 @@ public class AccountValidationController {
      * @return S3 file as PDF
      */
     @GetMapping(path = "/render/{fileId}")
-    public ResponseEntity<?> render(@PathVariable("fileId") String fileId) {
+    public ResponseEntity<?> render(@PathVariable("fileId") String fileId, HttpServletRequest request) {
+        var requestStatus = statusRepository.findById(fileId);
+        if (requestStatus.isEmpty()
+                || !isOwner(authenticationHelper.getAuthorisedIdentity(request), requestStatus.get())) {
+            return ValidationResponse.fileNotFound();
+        }
+
         var file = fileTransferStrategy.get(fileId);
         if (file.isEmpty()) {
             return ValidationResponse.fileNotFound();
@@ -240,9 +271,24 @@ public class AccountValidationController {
      * Delete files from S3 bucket & mongodb
      */
     @DeleteMapping("/cleanup-submissions")
-    ResponseEntity<Void> delete() {
+    ResponseEntity<Void> delete(HttpServletRequest request) {
+        if (!isElevatedApiKey(request)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         accountMaintenanceService.deleteCompleteSubmissions();
         return ResponseEntity.noContent().build();
+    }
+
+    private boolean isElevatedApiKey(HttpServletRequest request) {
+        String identity = authenticationHelper.getAuthorisedIdentity(request);
+        return identity != null && !identity.isBlank()
+                && authenticationHelper.isApiKeyIdentityType(authenticationHelper.getAuthorisedIdentityType(request))
+                && authenticationHelper.isKeyElevatedPrivilegesAuthorised(request);
+    }
+
+    private boolean isOwner(String identity, RequestStatus status) {
+        return identity != null && identity.equals(status.ownerIdentity());
     }
 
     /**

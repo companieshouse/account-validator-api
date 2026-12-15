@@ -44,6 +44,25 @@ public class AuthenticationHelper {
         return OAUTH2_IDENTITY_TYPE.equals(identityType);
     }
 
+    public boolean isIdentityAuthorised(HttpServletRequest request) {
+        String identity = getAuthorisedIdentity(request);
+        String identityType = getAuthorisedIdentityType(request);
+        if (identity == null || identity.isBlank()) {
+            return false;
+        }
+
+        if (isApiKeyIdentityType(identityType)) {
+            return true;
+        }
+
+        if (isOauth2IdentityType(identityType)) {
+            String authorisedUser = getAuthorisedUser(request);
+            return authorisedUser != null && !authorisedUser.isBlank();
+        }
+
+        return false;
+    }
+
 
     public String getAuthorisedUser(HttpServletRequest request) {
         return getRequestHeader(request, ERIC_AUTHORISED_USER);

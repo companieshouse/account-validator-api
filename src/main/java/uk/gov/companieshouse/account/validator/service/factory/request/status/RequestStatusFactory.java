@@ -1,7 +1,7 @@
 package uk.gov.companieshouse.account.validator.service.factory.request.status;
 
 import java.time.LocalDateTime;
-
+import java.time.ZoneId;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -22,22 +22,34 @@ public class RequestStatusFactory {
     }
 
     public RequestStatus pending(String fileId, String fileName, ValidationStatusApi status) {
+        return pending(fileId, fileName, status, null);
+    }
+
+    public RequestStatus pending(String fileId, String fileName, ValidationStatusApi status, String ownerIdentity) {
         Results results = new Results();
         results.setValidationStatus(status);
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime createdDateTime = getCreatedDateTime(fileId, now);
+        RequestStatus existingStatus = getExistingStatus(fileId);
+        LocalDateTime createdDateTime = existingStatus == null ? now : existingStatus.createdDateTime();
+        String owner = existingStatus == null ? ownerIdentity : existingStatus.ownerIdentity();
         return new RequestStatus(fileId, fileName, RequestStatus.STATE_PENDING, results, createdDateTime,
-                now);
+                now, owner);
     }
 
     public RequestStatus complete(String fileId, String fileName, Results result) {
-        return new RequestStatus(fileId, fileName, RequestStatus.STATE_COMPLETE, result, getCreatedDateTime(fileId, LocalDateTime.now()),
-                LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        RequestStatus existingStatus = getExistingStatus(fileId);
+        return new RequestStatus(fileId, fileName, RequestStatus.STATE_COMPLETE, result,
+                existingStatus == null ? now : existingStatus.createdDateTime(), now,
+                existingStatus == null ? null : existingStatus.ownerIdentity());
     }
 
     public RequestStatus error(String fileId) {
-        return new RequestStatus(fileId, "", RequestStatus.STATE_ERROR, null, getCreatedDateTime(fileId, LocalDateTime.now()),
-                LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        RequestStatus existingStatus = getExistingStatus(fileId);
+        return new RequestStatus(fileId, "", RequestStatus.STATE_ERROR, null,
+                existingStatus == null ? now : existingStatus.createdDateTime(), now,
+                existingStatus == null ? null : existingStatus.ownerIdentity());
     }
 
     public RequestStatus fromResults(String fileId, Results results, String fileName) {
@@ -52,10 +64,8 @@ public class RequestStatusFactory {
         }
     }
 
-    private LocalDateTime getCreatedDateTime(String fileId, LocalDateTime defaultDateTime) {
-        return statusRepository.findById(fileId)
-                .map(RequestStatus::createdDateTime)
-                .orElse(defaultDateTime);
+    private RequestStatus getExistingStatus(String fileId) {
+        return statusRepository.findById(fileId).orElse(null);
     }
 
 }

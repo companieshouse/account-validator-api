@@ -39,14 +39,19 @@ public class UserAuthenticationInterceptor implements HandlerInterceptor {
         final String identityType = authHelper.getAuthorisedIdentityType(request);
         boolean shouldContinue = false;
 
-        if (identityType == null || identityType.isEmpty()) {
+        if (identityType == null || identityType.isBlank()) {
             logger.debugRequest(request, "UserAuthenticationInterceptor error: no authorised identity type", null);
         }
 
         final String identity = authHelper.getAuthorisedIdentity(request);
 
-        if (identity == null || identity.isEmpty()) {
+        if (identity == null || identity.isBlank()) {
             logger.debugRequest(request, "UserAuthenticationInterceptor error: no authorised identity", null);
+        }
+
+        if (identityType == null || identityType.isBlank() || identity == null || identity.isBlank()) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return false;
         }
 
         if (authHelper.isOauth2IdentityType(identityType)) {
