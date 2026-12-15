@@ -1,5 +1,6 @@
 package uk.gov.companieshouse.account.validator.model.validation;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
@@ -18,7 +19,13 @@ public record RequestStatus(
     @Field String status, 
     @Field Results result, 
     @Field("created") LocalDateTime createdDateTime, 
-    @Field("updated") LocalDateTime updatedDateTime)  {
+    @Field("updated") LocalDateTime updatedDateTime,
+    @JsonIgnore @Field("owner_identity") String ownerIdentity) {
+
+    public RequestStatus(String fileId, String fileName, String status, Results result,
+                         LocalDateTime createdDateTime, LocalDateTime updatedDateTime) {
+        this(fileId, fileName, status, result, createdDateTime, updatedDateTime, null);
+    }
 
     public static final String STATE_PENDING = "pending";
     public static final String STATE_COMPLETE = "complete";

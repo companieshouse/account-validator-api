@@ -14,6 +14,9 @@ In order to run the API locally you'll need the following installed on your mach
 1. Run `make`
 2. Run `./start.sh`
 
+## Endpoint authorisation
+Requests must include a non-blank ERIC identity and identity type. The status callback (`PATCH /account-validator/validate/{fileId}`) and submission cleanup (`DELETE /account-validator/validate/cleanup-submissions`) require an API key with the ERIC elevated key role (`*`). Validation submissions record the ERIC identity as the owner; status and rendered-file reads are available only to that same identity. Existing status records without an owner are not accessible through these endpoints; migrate or revalidate them under a new file identifier before enabling access.
+
 ## Environment Variables
 The supported environmental variables have been categorised by use case and are as follows.
 
@@ -52,7 +55,7 @@ MONGO_CONNECTION_MAX_LIFE_TIME         | Mongo Database connection life time, 0 
   {
     "customer_id" : "1234567890",
     "file_name" : "account.zip",
-    "s3_key" : "697e40ba-cc6a-4b40-967c-6b4cdde8af23"
+    "s3_key" : "[redacted]"
   }
 ```
 

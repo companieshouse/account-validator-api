@@ -9,6 +9,9 @@ import org.hamcrest.MatcherAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import uk.gov.companieshouse.logging.Logger;
@@ -61,20 +64,12 @@ class UserAuthenticationInterceptorTest {
         verifyNoMoreInteractions(request, response);
     }
 
-    @Test
-    void preHandleWhenIdentityNull() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void preHandleRejectsApiKeyIdentityWithoutIdentityValue(String identity) {
         when(authHelper.getAuthorisedIdentityType(request)).thenReturn("key");
-        when(authHelper.getAuthorisedIdentity(request)).thenReturn(null);
-
-        MatcherAssert.assertThat(testInterceptor.preHandle(request, response, null), is(false));
-        verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        verifyNoMoreInteractions(request, response);
-    }
-
-    @Test
-    void preHandleWhenIdentityEmpty() {
-        when(authHelper.getAuthorisedIdentityType(request)).thenReturn("key");
-        when(authHelper.getAuthorisedIdentity(request)).thenReturn("");
+        when(authHelper.getAuthorisedIdentity(request)).thenReturn(identity);
 
         MatcherAssert.assertThat(testInterceptor.preHandle(request, response, null), is(false));
         verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -135,6 +130,17 @@ class UserAuthenticationInterceptorTest {
         verify(request).setAttribute(USER_EMAIL_FIELD, USER_EMAIL);
         verify(request).setAttribute(USER_FORENAME_FIELD, USER_FORENAME);
         verify(request).setAttribute(USER_SURNAME_FIELD, USER_SURNAME);
+        verifyNoMoreInteractions(request, response);
+    }
+
+    @Test
+    void preHandleWhenIdentityTypeApiKeyAndIdentityPresent() {
+        when(authHelper.getAuthorisedIdentityType(request)).thenReturn("key");
+        when(authHelper.getAuthorisedIdentity(request)).thenReturn(IDENTITY_FIELD);
+        when(authHelper.isOauth2IdentityType("key")).thenReturn(false);
+        when(authHelper.isApiKeyIdentityType("key")).thenReturn(true);
+
+        MatcherAssert.assertThat(testInterceptor.preHandle(request, response, null), is(true));
         verifyNoMoreInteractions(request, response);
     }
 

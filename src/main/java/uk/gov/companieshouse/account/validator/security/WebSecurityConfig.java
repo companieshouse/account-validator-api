@@ -1,15 +1,16 @@
 package uk.gov.companieshouse.account.validator.security;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import uk.gov.companieshouse.logging.Logger;
 
 import static uk.gov.companieshouse.csrf.config.ChsCsrfMitigationHttpSecurityBuilder.configureApiCsrfMitigations;
 
@@ -19,13 +20,11 @@ import static uk.gov.companieshouse.csrf.config.ChsCsrfMitigationHttpSecurityBui
 @EnableMethodSecurity
 public class WebSecurityConfig {
 
-    private final UserAuthenticationInterceptor userAuthenticationInterceptor;
-    private final Logger logger;
+    private final AuthenticationHelper authenticationHelper;
 
     @Autowired
-    public WebSecurityConfig(UserAuthenticationInterceptor userAuthenticationInterceptor, Logger logger) {
-        this.userAuthenticationInterceptor = userAuthenticationInterceptor;
-        this.logger = logger;
+    public WebSecurityConfig(AuthenticationHelper authenticationHelper) {
+        this.authenticationHelper = authenticationHelper;
     }
 
     /**
@@ -37,6 +36,12 @@ public class WebSecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry.anyRequest().permitAll())).build();
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/**/healthcheck").permitAll()
+                        .anyRequest().access((authentication, context) ->
+                                new AuthorizationDecision(authenticationHelper.isIdentityAuthorised(context.getRequest()))))
+                .exceptionHandling(exceptionHandling -> exceptionHandling.authenticationEntryPoint(
+                        (request, response, exception) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED))))
+                .build();
     }
 }

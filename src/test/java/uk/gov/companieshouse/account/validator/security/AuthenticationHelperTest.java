@@ -81,6 +81,40 @@ class AuthenticationHelperTest {
     }
 
     @Test
+    void isIdentityAuthorisedForApiKey() {
+        when(request.getHeader("ERIC-Identity")).thenReturn("service-1");
+        when(request.getHeader("ERIC-Identity-Type")).thenReturn("key");
+
+        assertThat(testHelper.isIdentityAuthorised(request), is(true));
+    }
+
+    @Test
+    void isIdentityAuthorisedForOauth2User() {
+        when(request.getHeader("ERIC-Identity")).thenReturn("user-1");
+        when(request.getHeader("ERIC-Identity-Type")).thenReturn("oauth2");
+        when(request.getHeader(AUTHORISED_USER)).thenReturn(USER_EMAIL);
+
+        assertThat(testHelper.isIdentityAuthorised(request), is(true));
+    }
+
+    @Test
+    void isIdentityNotAuthorisedWhenIdentityMissing() {
+        when(request.getHeader("ERIC-Identity")).thenReturn(null);
+        when(request.getHeader("ERIC-Identity-Type")).thenReturn("key");
+
+        assertThat(testHelper.isIdentityAuthorised(request), is(false));
+    }
+
+    @Test
+    void isIdentityNotAuthorisedWhenOauth2UserMissing() {
+        when(request.getHeader("ERIC-Identity")).thenReturn("user-1");
+        when(request.getHeader("ERIC-Identity-Type")).thenReturn("oauth2");
+        when(request.getHeader(AUTHORISED_USER)).thenReturn(" ");
+
+        assertThat(testHelper.isIdentityAuthorised(request), is(false));
+    }
+
+    @Test
     void getAuthorisedUser() {
         String expected = "authorised-user";
 
